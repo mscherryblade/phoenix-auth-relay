@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Phoenix - Authorizing...</title>
+    <style>
+        body { background: #1e1e2e; color: white; font-family: 'Segoe UI', Tahoma, sans-serif; text-align: center; padding: 10vh 20px; }
+        .box { background: #181825; border: 1px solid #ff007f; padding: 40px; border-radius: 8px; display: inline-block; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .spinner { border: 4px solid rgba(255, 255, 255, 0.1); border-left-color: #ff007f; border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; margin: 0 auto 20px auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        /* Fallback UI */
+        #fallback { display: none; margin-top: 20px; border-top: 1px solid #333; padding-top: 20px; }
+        input { padding: 10px; width: 300px; text-align: center; background: #000; color: #fff; border: 1px solid #333; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <div id="loading" class="spinner"></div>
+        <h2 id="statusTitle" style="color: #ff007f; margin:0 0 10px 0;">Connecting to Phoenix...</h2>
+        <p id="msg" style="color: #aaa;">Please leave this tab open.</p>
+        
+        <div id="fallback">
+            <p style="color: #ff5555; font-size: 13px;">Automatic handoff blocked by browser.<br>Please copy this code manually:</p>
+            <input type="text" id="tokenOutput" readonly>
+        </div>
+    </div>
+
+    <script>
+        const hash = window.location.hash;
+        if (hash.includes("access_token")) {
+            const hashParams = new URLSearchParams(hash.substring(1));
+            const token = hashParams.get("access_token");
+            
+            // We packed the identity and port into the state (e.g. "main-8080")
+            const stateData = hashParams.get("state") || "main-8080";
+            const [identity, port] = stateData.split("-");
+
+            // Connect directly to the user's running Desktop App
+            const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+            
+            ws.onopen = () => {
+                // Whisper the token directly into the app's ear!
+                ws.send(JSON.stringify({ 
+                    type: identity === 'bot' ? "RELAY_BOT_TOKEN" : "RELAY_MAIN_TOKEN", 
+                    token: token 
+                }));
+                
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('statusTitle').innerText = "Successfully Connected!";
+                document.getElementById('statusTitle').style.color = "#00ffcc";
+                document.getElementById('msg').innerText = "You can safely close this browser tab and return to Phoenix.";
+                
+                setTimeout(() => ws.close(), 1000);
+            };
+
+            ws.onerror = () => {
+                // If they have strict adblockers or closed the app too early
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('statusTitle').innerText = "Handoff Failed";
+                document.getElementById('msg').style.display = 'none';
+                document.getElementById('fallback').style.display = 'block';
+                document.getElementById('tokenOutput').value = token;
+            };
+        } else {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('statusTitle').innerText = "Authorization Error";
+            document.getElementById('msg').innerText = "No token found. Please try logging in again.";
+        }
+    </script>
+</body>
+</html>
